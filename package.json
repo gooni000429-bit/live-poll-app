@@ -1,0 +1,13 @@
+{
+  "name": "live-poll-app",
+  "version": "1.0.0",
+  "description": "Real-time classroom poll",
+  "main": "live_poll_server.js",
+  "scripts": {
+    "start": "node live_poll_server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1"
+  }
+}
