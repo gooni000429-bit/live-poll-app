@@ -47,6 +47,22 @@ function getLocalIpAddress() {
   return 'localhost';
 }
 
+function getPublicBaseUrl(req) {
+  const forwardedProto = req.headers['x-forwarded-proto'];
+  const host = req.headers.host;
+
+  if (forwardedProto && host) {
+    return `${forwardedProto}://${host}`;
+  }
+
+  if (host && !host.startsWith('localhost') && !host.startsWith('127.0.0.1')) {
+    const protocol = req.protocol || 'http';
+    return `${protocol}://${host}`;
+  }
+
+  return `http://${getLocalIpAddress()}:${PORT}`;
+}
+
 // In-memory room store
 // rooms[roomCode] = {
 //   createdAt,
@@ -116,8 +132,7 @@ app.get('/api/create-room', (req, res) => {
   ensureRoom(roomCode);
   res.json({
     roomCode,
-    localIp: getLocalIpAddress(),
-    port: PORT,
+    baseUrl: getPublicBaseUrl(req),
   });
 });
 
@@ -336,17 +351,15 @@ app.get('/presenter', (req, res) => {
       });
     }
 
-    function currentStudentLink(code, hostOverride) {
-      const protocol = window.location.protocol;
-      const host = hostOverride || window.location.hostname;
-      const port = window.location.port ? ':' + window.location.port : '';
-      return protocol + '//' + host + port + '/student?room=' + encodeURIComponent(code);
+    function currentStudentLink(code, baseUrlOverride) {
+      const baseUrl = baseUrlOverride || window.location.origin;
+      return baseUrl + '/student?room=' + encodeURIComponent(code);
     }
 
-    function renderRoom(code, hostOverride) {
+    function renderRoom(code, baseUrlOverride) {
       roomCode = code;
       roomCodeEl.textContent = code;
-      const link = currentStudentLink(code, hostOverride);
+      const link = currentStudentLink(code, baseUrlOverride);
       joinLinkEl.href = link;
       joinLinkEl.textContent = link;
 
@@ -363,9 +376,20 @@ app.get('/presenter', (req, res) => {
     }
 
     async function createRoom() {
-      const res = await fetch('/api/create-room');
-      const data = await res.json();
-      renderRoom(data.roomCode, data.localIp);
+      try {
+        const res = await fetch('/api/create-room');
+        if (!res.ok) {
+          throw new Error('Could not create room.');
+        }
+        const data = await res.json();
+        renderRoom(data.roomCode, data.baseUrl);
+      } catch (err) {
+        roomCodeEl.textContent = 'Error';
+        joinLinkEl.textContent = 'Could not create room. Refresh the page and try again.';
+        qrcodeEl.textContent = 'QR code unavailable';
+        statusEl.textContent = 'Room creation failed';
+        console.error(err);
+      }
     }
 
     socket.on('poll:update', (data) => {
